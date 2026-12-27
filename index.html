@@ -166,7 +166,17 @@ body:not(.editing) #queue-receipt-text { max-width: 90%; }
   #review #thumbs button { min-height: 36px; }
   #review-status { min-height: 0; }
 }
-</style></head><body><header><h1>🌸 Cozy Photobooth (=`ω´=) 🌸</h1><div class="header-actions"><button id="settings" class="secondary">Frame settings</button><button id="host" class="secondary">Host / print queue</button><button id="guest">Full view / guest mode</button></div></header><main><section class="panel" id="camera-panel"><h2>Smile! You're making memories ⸜(⸝⸝⸝´꒳`⸝⸝⸝)⸝✨</h2><div class="camera"><video id="video" autoplay playsinline muted></video><div id="countdown"></div><div id="capture-flash" aria-hidden="true" hidden></div><div id="capture-confirmation" hidden></div><div id="queue-receipt" hidden role="status" aria-live="polite"><p id="queue-receipt-text"></p><p id="queue-reset-message">New session starts in <strong id="queue-reset-count">5</strong> seconds.</p></div></div><p id="status" role="status">Enable the camera to begin.</p><div class="actions" id="camera-actions"><button id="enable">Enable camera</button><button id="start" disabled>Start photo booth</button><button id="cancel" class="secondary" hidden>Cancel</button><button id="reset" class="secondary" disabled>New session</button></div><div id="thumbs"></div></section><section class="panel" id="preview-panel"><h2>Your print preview</h2><div class="print-area"><canvas id="strip" width="600" height="1800"></canvas></div><div id="review" hidden>
+
+body.editing #fullscreen { display: none; }
+#print-prompt { overflow-wrap: anywhere; }
+#save:disabled { opacity: 1; background: #e3edf4; color: #304c63; }
+@media (max-width: 900px) {
+  body:not(.editing) header { gap: 6px; }
+  body:not(.editing) .header-actions { gap: 5px; }
+  body:not(.editing) .header-actions button { padding-inline: 8px; }
+}
+</style></head><body><header><h1>🌸 Cozy Photobooth (=`ω´=) 🌸</h1><div class="header-actions"><button id="settings" class="secondary">Frame settings</button><button id="host" class="secondary">Host / print queue</button><button id="guest">Guest mode</button>
+<button id="fullscreen" class="secondary" aria-pressed="false">Fullscreen</button></div></header><main><section class="panel" id="camera-panel"><h2>Smile! You're making memories ⸜(⸝⸝⸝´꒳`⸝⸝⸝)⸝✨</h2><div class="camera"><video id="video" autoplay playsinline muted></video><div id="countdown"></div><div id="capture-flash" aria-hidden="true" hidden></div><div id="capture-confirmation" hidden></div><div id="queue-receipt" hidden role="status" aria-live="polite"><p id="queue-receipt-text">Thanks for stopping by!</p><p id="queue-reset-message">New session starts in <strong id="queue-reset-count">5</strong> seconds.</p></div></div><p id="status" role="status">Enable the camera to begin.</p><div class="actions" id="camera-actions"><button id="enable">Enable camera</button><button id="start" disabled>Start photo booth</button><button id="cancel" class="secondary" hidden>Cancel</button><button id="reset" class="secondary" disabled>New session</button></div><div id="thumbs"></div></section><section class="panel" id="preview-panel"><h2>Your print preview</h2><div class="print-area"><canvas id="strip" width="600" height="1800"></canvas></div><div id="review" hidden>
   <h2>Your photos are ready!</h2>
   <div id="review-retakes"></div>
   <div id="personal-actions">
@@ -176,7 +186,7 @@ body:not(.editing) #queue-receipt-text { max-width: 90%; }
   </div>
   <div id="review-status"></div>
   <div id="print-request">
-    <p>Want your picture printed?</p>
+    <p id="print-prompt">Want your picture printed?</p>
     <button id="save" disabled>Add to queue</button>
   </div>
   <div id="finish-session"></div>
@@ -215,17 +225,43 @@ function resetSubmission() {
   $('queue-receipt').hidden = true;
   $('queue-name').value = '';
   $('save').textContent = 'Add to queue';
+  $('print-prompt').textContent = 'Want your picture printed?';
 }
 function stopQueueReset(){clearTimeout(queueResetTimer);queueResetTimer=null;queueResetRemaining=0}
 function resetForNextGroup(){resetSubmission();clearCaptureFeedback();photos=[];$('status').textContent=stream?'Ready for the next group! Tap Start photo booth.':'Ready for the next group! Enable the camera to begin.';draw();thumbs()}
-function tickQueueReset(){queueResetTimer=null;if(!queuedJobId)return;if(document.visibilityState!=='hidden'){queueResetRemaining--;if(queueResetRemaining<=0){resetForNextGroup();return}$('queue-reset-count').textContent=String(queueResetRemaining)}queueResetTimer=setTimeout(tickQueueReset,1000)}
-function startQueueReset(){stopQueueReset();queueResetRemaining=5;$('queue-reset-count').textContent='5';$('queue-receipt').hidden=false;controls();thumbs();queueResetTimer=setTimeout(tickQueueReset,1000)}
+function tickQueueReset() {
+  queueResetTimer = null;
+  if (!queueResetRemaining) return;
+  if (document.visibilityState !== 'hidden') {
+    queueResetRemaining--;
+    if (!queueResetRemaining) return resetForNextGroup();
+    $('queue-reset-count').textContent = String(queueResetRemaining);
+  }
+  queueResetTimer = setTimeout(tickQueueReset, 1000);
+}
+function startQueueReset() {
+  if (queueResetRemaining || busy || queueBusy) return;
+  queueResetRemaining = 5;
+  $('queue-reset-count').textContent = '5';
+  $('queue-receipt-text').textContent = queuedJobId ? 'Your picture is in the queue!' : 'Thanks for stopping by!';
+  $('queue-receipt').hidden = false;
+  controls();
+  queueResetTimer = setTimeout(tickQueueReset, 1000);
+}
 function queueError(e){return e?.name==='QuotaExceededError'?'The iPad’s browser storage is full. Nothing was queued. Ask the host to free space, or go back to save your picture.':(e?.message||'Could not save the queue. Please try again.')}
 function requestPrint(){if(busy||queueBusy||queuedJobId||photos.filter(Boolean).length!==photoCount())return;$('queue-submit-note').textContent='';$('queue-print-note').textContent=cfg.layout==='strips'?'Your photo strip will be printed as 2 matching copies on one 4 × 6 sheet.':'Your four-photo layout will be printed on one 4 × 6 sheet.';$('queue-request').showModal();$('queue-name').focus()}
 async function submitPrint(event){event.preventDefault();if(queueBusy||queuedJobId||busy||photos.filter(Boolean).length!==photoCount())return;const name=$('queue-name').value.trim(),copies=1;if(!name||name.length>60){$('queue-submit-note').textContent='Enter your name or your couple’s names.';return}queueBusy=true;controls();$('queue-submit').disabled=true;$('queue-request-cancel').disabled=true;$('queue-submit-note').textContent='Saving your finished picture…';let job;
 try{const jpeg=await blob();job={id:crypto.randomUUID(),name,copies,createdAt:Date.now(),printed:false,printedAt:null,layout:cfg.layout,orientation:cfg.orientation,width:cfg.layout==='strips'?1200:canvas.width,height:canvas.height,jpeg};await putJob(job);queuedJobId=job.id}catch(e){$('queue-submit-note').textContent=queueError(e);queueBusy=false;controls();$('queue-submit').disabled=false;$('queue-request-cancel').disabled=false;return}
-queueBusy=false;$('queue-submit').disabled=false;$('queue-request-cancel').disabled=false;$('queue-request').close();$('save').textContent='✓ Added to queue';$('queue-receipt').hidden=false;$('queue-receipt-text').textContent=`You’re in the queue, ${job.name}! We'll print your picture shortly.`;$('status').textContent='Added to the print queue.';
-navigator.storage?.persist?.().catch(()=>{});startQueueReset();
+queueBusy = false;
+$('queue-submit').disabled = false;
+$('queue-request-cancel').disabled = false;
+$('queue-request').close();
+$('save').textContent = '✓ Added to queue';
+$('print-prompt').textContent = 'You’re in the queue, ' + job.name + '!';
+$('status').textContent = 'You can still share or save your photo.';
+controls();
+thumbs();
+navigator.storage?.persist?.().catch(()=>{});
 }
 $('queue-form').onsubmit=submitPrint;$('queue-request-cancel').onclick=()=>$('queue-request').close();$('queue-request').addEventListener('cancel',e=>{if(queueBusy)e.preventDefault()});
 async function pinHash(pin,salt){const data=new TextEncoder().encode(salt+':'+pin);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')}
@@ -273,7 +309,9 @@ function updateReview(show) {
   }
 }
 function controls(){$('orientation-field').hidden=cfg.layout!=='full';$('number-field').hidden=cfg.layout==='full';$('subtitle-font-field').hidden=cfg.sameFont;$('titleSizeValue').textContent=cfg.titleSize;$('subtitleSizeValue').textContent=cfg.subtitleSize;$('plaid-fields').hidden=cfg.pattern==='solid';const complete=photos.filter(Boolean).length===photoCount(),locked=busy||queueBusy||queueResetRemaining>0;
-  updateReview(complete && !busy && !queuedJobId);
+  updateReview(complete && !busy && !queueResetRemaining);
+  $('review-retakes').hidden = !!queuedJobId || !stream;
+  $('fullscreen').disabled = locked;
   $('save-full').hidden = cfg.layout !== 'full';
   $('save-full').disabled = locked || !complete;
 $('host').disabled=locked;$('guest').disabled=locked;$('start').disabled=!stream||locked;$('enable').disabled=locked||!!stream;$('reset').disabled=locked||!photos.length;$('save').disabled=locked||!complete||!!queuedJobId;$('share').disabled=locked||!complete;$('save-strip').hidden=cfg.layout!=='strips';$('save-strip').disabled=locked||!complete||cfg.layout!=='strips';$('cancel').hidden=!busy;$('settings').disabled=locked;$('editor').querySelectorAll('input,textarea,select,button').forEach(el=>el.disabled=locked)}function thumbs(){const t=$('thumbs');t.replaceChildren();photos.forEach((p,i)=>{if(!p)return;const b=document.createElement('button'),im=document.createElement('img');im.src=p.toDataURL('image/jpeg',.75);b.append(im,document.createTextNode('Retake '+(i+1)));b.disabled=busy||queueBusy||!!queuedJobId||!stream;b.onclick=()=>capture(i);t.append(b)})}async function enable(){try{if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera requires HTTPS or localhost.');stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1440}},audio:false});$('video').srcObject=stream;await $('video').play();$('status').textContent='Camera ready!';}catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;$('status').textContent='Camera unavailable: '+e.message}controls();thumbs()}
@@ -283,7 +321,7 @@ function captureFeedback(index){clearCaptureFeedback();$('capture-confirmation')
 $('captureFlash').onchange=()=>{cfg.captureFlash=$('captureFlash').checked;persist();if(!cfg.captureFlash)clearCaptureFeedback()};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));async function capture(index=null){if(busy||queueBusy||queueResetRemaining>0||!stream)return;if(index!==null&&queuedJobId)return;resetSubmission();const token=++run;busy=true;if(index===null)photos=[];draw();thumbs();const sequence=index===null?Array.from({length:photoCount()},(_,i)=>i):[index];try{for(const i of sequence){$('status').textContent=`Photo ${i+1} of ${photoCount()}`;for(let j=Number(cfg.seconds);j>0;j--){if(token!==run)return;$('countdown').textContent=j;await sleep(1000)}if(token!==run)return;if(!$('video').videoWidth)throw Error('Camera is not ready');$('countdown').textContent='Smile!';const p=document.createElement('canvas');p.width=$('video').videoWidth;p.height=$('video').videoHeight;const c=p.getContext('2d');c.translate(p.width,0);c.scale(-1,1);c.drawImage($('video'),0,0);photos[i]=p;captureFeedback(i);draw();thumbs();await sleep(450);if(token!==run)return;$('countdown').textContent='';await sleep(350)}$('status').textContent='Retake any photo or take a copy with you.'}catch(e){$('status').textContent=e.message}finally{if(token===run){clearCaptureFeedback();busy=false;$('countdown').textContent='';draw();thumbs()}}}
 function output(singleStrip=false,refresh=true){if(singleStrip&&cfg.layout!=='strips')throw Error('Choose the photo-strip layout to save a single strip.');if(refresh)draw();const c=document.createElement('canvas');c.width=singleStrip?600:cfg.layout==='full'?canvas.width:1200;c.height=canvas.height;const x=c.getContext('2d');x.drawImage(canvas,0,0);if(cfg.layout==='strips'&&!singleStrip)x.drawImage(canvas,600,0);return c}function blob(singleStrip=false){return new Promise((resolve,reject)=>output(singleStrip).toBlob(b=>b?resolve(b):reject(Error('Export failed')),'image/jpeg',.98))}function download(b,prefix='photo-booth'){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=prefix+'-'+Date.now()+'.jpg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}async function savePersonalCopy(singleStrip) {
-  if (busy || queueBusy || queuedJobId || photos.filter(Boolean).length !== photoCount()) return;
+  if (busy || queueBusy || queueResetRemaining || photos.filter(Boolean).length !== photoCount()) return;
   try {
     download(personalCopy?.jpeg || await blob(singleStrip), singleStrip ? 'cozy-photo-strip' : 'cozy-photo');
     $('status').textContent = 'Check your browser’s Downloads for your photo.';
@@ -304,7 +342,11 @@ $('share').onclick = async () => {
     if (e.name !== 'AbortError') $('status').textContent = 'Sharing unavailable. Use the Save button instead.';
   }
 };
-$('enable').onclick=enable;$('start').onclick=()=>capture();$('cancel').onclick=()=>{clearCaptureFeedback();run++;busy=false;$('countdown').textContent='';$('status').textContent='Capture cancelled.';draw();thumbs()};$('reset').onclick=()=>{if(queueBusy)return;resetForNextGroup()};$('settings').onclick=async()=>{if(document.body.classList.contains('editing'))setEditing(false);else if(await requireHost())setEditing(true)};$('back-booth').onclick=()=>setEditing(false);$('done').onclick=()=>enterGuest();keys.forEach(k=>$(k).oninput=()=>{if((k==='number'||k==='layout')&&photos.length){photos=[];thumbs()}if(queuedJobId)resetSubmission();cfg[k]=$(k).value;persist();draw()});$('sameFont').onchange=()=>{cfg.sameFont=$('sameFont').checked;persist();draw();loadSelectedFonts()};const presets={christmas:{...defaults,title:'Merry Christmas',subtitle:'December 2026'},winter:{title:'Winter memories',subtitle:'',bg:'#b6c8d7',fg:'#263e53',font:'Quicksand'},classic:{title:'Little moments',subtitle:'',bg:'#222222',fg:'#ffffff',font:'Arial'},party:{title:'Let’s celebrate!',subtitle:'',bg:'#e4bbc6',fg:'#502943',font:'Quicksand'}};$('preset').onchange=()=>{resetSubmission();const p=presets[$('preset').value];if(!p)return;const old=photoCount();cfg={...cfg,...p,background:''};if(old!==photoCount()){photos=[];thumbs()}sync();loadBg();persist();$('preset').value=''};$('background').onchange=()=>{const f=$('background').files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,1800/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);cfg.background=c.toDataURL('image/jpeg',.9);loadBg();persist()};im.onerror=()=>{$('status').textContent='Unsupported background image.'};im.src=r.result};r.readAsDataURL(f);$('background').value=''};$('remove').onclick=()=>{cfg.background='';loadBg();persist()};function setEditing(on){document.body.classList.toggle('editing',on);$('editor').hidden=!on;$('settings').textContent=on?'Photo booth':'Frame settings';$('settings').setAttribute('aria-expanded',String(on));if(on){window.scrollTo({top:0});$('tab-text').focus()}else {hostAuthorized=false;$('settings').focus()}}
+$('enable').onclick=enable;$('start').onclick=()=>capture();$('cancel').onclick=()=>{clearCaptureFeedback();run++;busy=false;$('countdown').textContent='';$('status').textContent='Capture cancelled.';draw();thumbs()};$('reset').onclick = () => {
+  if (busy || queueBusy || queueResetRemaining) return;
+  if ($('review').hidden) resetForNextGroup();
+  else startQueueReset();
+};$('settings').onclick=async()=>{if(document.body.classList.contains('editing'))setEditing(false);else if(await requireHost())setEditing(true)};$('back-booth').onclick=()=>setEditing(false);$('done').onclick=()=>enterGuest();keys.forEach(k=>$(k).oninput=()=>{if((k==='number'||k==='layout')&&photos.length){photos=[];thumbs()}if(queuedJobId)resetSubmission();cfg[k]=$(k).value;persist();draw()});$('sameFont').onchange=()=>{cfg.sameFont=$('sameFont').checked;persist();draw();loadSelectedFonts()};const presets={christmas:{...defaults,title:'Merry Christmas',subtitle:'December 2026'},winter:{title:'Winter memories',subtitle:'',bg:'#b6c8d7',fg:'#263e53',font:'Quicksand'},classic:{title:'Little moments',subtitle:'',bg:'#222222',fg:'#ffffff',font:'Arial'},party:{title:'Let’s celebrate!',subtitle:'',bg:'#e4bbc6',fg:'#502943',font:'Quicksand'}};$('preset').onchange=()=>{resetSubmission();const p=presets[$('preset').value];if(!p)return;const old=photoCount();cfg={...cfg,...p,background:''};if(old!==photoCount()){photos=[];thumbs()}sync();loadBg();persist();$('preset').value=''};$('background').onchange=()=>{const f=$('background').files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),s=Math.min(1,1800/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext('2d').drawImage(im,0,0,c.width,c.height);cfg.background=c.toDataURL('image/jpeg',.9);loadBg();persist()};im.onerror=()=>{$('status').textContent='Unsupported background image.'};im.src=r.result};r.readAsDataURL(f);$('background').value=''};$('remove').onclick=()=>{cfg.background='';loadBg();persist()};function setEditing(on){document.body.classList.toggle('editing',on);$('editor').hidden=!on;$('settings').textContent=on?'Photo booth':'Frame settings';$('settings').setAttribute('aria-expanded',String(on));if(on){window.scrollTo({top:0});$('tab-text').focus()}else {hostAuthorized=false;$('settings').focus()}}
 for(const category of ['text','background','setup'])$('tab-'+category).onclick=()=>{for(const key of ['text','background','setup']){$('group-'+key).hidden=key!==category;$('tab-'+key).setAttribute('aria-pressed',String(key===category))}$('editor').scrollTop=0};
 let guest = false;
 function guestState(on) {
@@ -312,25 +354,44 @@ function guestState(on) {
   hostAuthorized = false;
   guest = on;
   document.body.classList.toggle('guest', on);
-  $('guest').textContent = on ? 'Exit guest view' : 'Full view / guest mode';
+  $('guest').textContent = on ? 'Exit guest view' : 'Guest mode';
   $('guest').setAttribute('aria-pressed', String(on));
   try { sessionStorage.setItem('cozy-guest-view', on ? '1' : '0'); } catch {}
 }
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function syncFullscreenButton() {
+  const active = isFullscreen();
+  $('fullscreen').textContent = active ? 'Exit fullscreen' : 'Fullscreen';
+  $('fullscreen').setAttribute('aria-pressed', String(active));
+}
+async function toggleFullscreen() {
+  const root = document.documentElement;
+  const active = isFullscreen();
+  const action = active
+    ? document.exitFullscreen || document.webkitExitFullscreen
+    : root.requestFullscreen || root.webkitRequestFullscreen;
+  try {
+    await action?.call(active ? document : root);
+  } catch {
+    // The booth still fits the browser window if fullscreen is unavailable.
+  }
+  syncFullscreenButton();
+}
+$('fullscreen').onclick = toggleFullscreen;
+for (const event of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(event, syncFullscreenButton);
+}
 function enterGuest() {
   guestState(true);
-  const root = document.documentElement;
-  const request = root.requestFullscreen || root.webkitRequestFullscreen;
-  // Guest mode also works when the browser declines or ends fullscreen.
-  try { request?.call(root)?.catch(() => {}); } catch {}
+  if (!isFullscreen()) toggleFullscreen();
 }
 $('guest').onclick = async () => {
   if (!guest) return enterGuest();
   if (!await requireHost()) return;
   guestState(false);
-  if (document.fullscreenElement || document.webkitFullscreenElement) {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen;
-    try { await exit?.call(document); } catch {}
-  }
+  if (isFullscreen()) await toggleFullscreen();
 };
 try {
   if (sessionStorage.getItem('cozy-guest-view') === '1') guestState(true);
@@ -339,5 +400,5 @@ try {
 function loadSelectedFonts(){if(!document.fonts)return;for(const font of new Set([cfg.font,cfg.sameFont?cfg.font:cfg.subtitleFont]))document.fonts.load(fontAt(60,font)).then(draw).catch(()=>{})}
 if(document.fonts){document.fonts.ready.then(draw);document.fonts.addEventListener('loadingdone',draw);for(const id of ['font','subtitleFont','preset'])$(id).addEventListener('change',loadSelectedFonts);loadSelectedFonts()}
 
-function stopCamera(){stopQueueReset();if(queuedJobId)resetForNextGroup();clearCaptureFeedback();run++;busy=false;$('countdown').textContent='';stream?.getTracks().forEach(t=>t.stop());stream=null;controls();thumbs()}
+function stopCamera(){if(queueResetRemaining)resetForNextGroup();clearCaptureFeedback();run++;busy=false;$('countdown').textContent='';stream?.getTracks().forEach(t=>t.stop());stream=null;controls();thumbs()}
 window.addEventListener('pagehide',stopCamera);window.addEventListener('pageshow',()=>{if(!stream)$('status').textContent='Enable the camera to begin.'});sync();loadBg();</script></body></html>
